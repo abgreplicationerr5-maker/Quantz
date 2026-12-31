@@ -1,0 +1,117 @@
+# Quantz self-hosted stack: API + WebSocket relay, an optional worker and optional Caddy TLS.
+#
+# Usage (from infrastructure/):
+#   cp .env.example .env            # edit secrets and values
+#   docker compose up -d --build    # API only
+#   docker compose --profile worker up -d --build   # API + worker
+#   docker compose --profile tls up -d --build      # API + Caddy on 80/443
+#   docker compose --profile worker --profile tls up -d --build
+#
+# The worker needs a one-time pairing code created while signed in (see README.md).
+
+name: quantz
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infrastructure/docker/api.Dockerfile
+    image: quantz-api:0.1.0
+    restart: unless-stopped
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8787}:8787"
+    environment:
+      QUANTZ_API_DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: "8787"
+      # Required: without a stable secret, sessions/devices/secrets do not survive restarts.
+      QUANTZ_API_SECRET: ${QUANTZ_API_SECRET:?Set QUANTZ_API_SECRET in infrastructure/.env}
+      QUANTZ_ALLOWED_ORIGINS: ${QUANTZ_ALLOWED_ORIGINS:-*}
+      QUANTZ_PUBLIC_URL: ${QUANTZ_PUBLIC_URL:-http://localhost:8787}
+      QUANTZ_DEV_EMAIL: ${QUANTZ_DEV_EMAIL:-false}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      QUANTZ_EMAIL_FROM: ${QUANTZ_EMAIL_FROM:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+    volumes:
+      - quantz-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8787/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  worker:
+    profiles: ["worker"]
+    build:
+      context: ..
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    image: quantz-worker:0.1.0
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      HOME: /home/quantz
+      QUANTZ_WORKER_DATA_DIR: /data
+      QUANTZ_WORKER_WORKSPACE: /workspace
+      QUANTZ_API_URL: http://api:8787
+      QUANTZ_RELAY_URL: ${WORKER_RELAY_URL:-ws://api:8787/relay}
+      WORKER_PAIRING_CODE: ${WORKER_PAIRING_CODE:-}
+      WORKER_NAME: ${WORKER_NAME:-Quantz worker}
+      QUANTZ_LLAMA_SERVER: ${QUANTZ_LLAMA_SERVER:-}
+      QUANTZ_LLAMA_API_KEY: ${QUANTZ_LLAMA_API_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - quantz-worker-data:/data
+      - ${WORKER_WORKSPACE_DIR:-./workspace}:/workspace
+    # First start redeems WORKER_PAIRING_CODE once and stores the device token in
+    # /data/worker.json (mode 0600); later starts reuse the saved enrollment.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ ! -f /data/worker.json ]; then
+          if [ -z "$${WORKER_PAIRING_CODE}" ]; then
+            echo "WORKER_PAIRING_CODE is not set. Create a pairing code in the Quantz editor" >&2
+            echo "(Cloud -> Environments -> Paired worker, or POST /v1/workers/pairing) and put it in infrastructure/.env." >&2
+            exit 1
+          fi
+          quantz-worker enroll --api "$${QUANTZ_API_URL}" --code "$${WORKER_PAIRING_CODE}" --name "$${WORKER_NAME}"
+        fi
+        exec quantz-worker connect --relay "$${QUANTZ_RELAY_URL}" --workspace /workspace
+    healthcheck:
+      # The worker has no local listen port in relay mode; check the process can load its config.
+      test: ["CMD", "quantz-worker", "version"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      QUANTZ_DOMAIN: ${QUANTZ_DOMAIN:?Set QUANTZ_DOMAIN in infrastructure/.env (e.g. api.example.com)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  quantz-data:
+  quantz-worker-data:
+  caddy-data:
+  caddy-config:

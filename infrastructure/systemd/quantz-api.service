@@ -1,0 +1,81 @@
+# Quantz API + WebSocket relay — systemd unit.
+#
+# Install (example layout):
+#   sudo useradd --system --home /opt/quantz --shell /usr/sbin/nologin quantz
+#   sudo git clone https://github.com/abgreplicationerr5-maker/Quantz /opt/quantz
+#   cd /opt/quantz && sudo npm ci && sudo chown -R quantz:quantz /opt/quantz
+#   sudo mkdir -p /etc/quantz
+#   sudo install -m 600 -o root -g root /dev/null /etc/quantz/api.env   # fill in variables below
+#   sudo cp infrastructure/systemd/quantz-api.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now quantz-api
+#
+# /etc/quantz/api.env (mode 0600):
+#   QUANTZ_API_SECRET=<openssl rand -hex 32>
+#   QUANTZ_PUBLIC_URL=https://api.example.com
+#   QUANTZ_ALLOWED_ORIGINS=https://quantz-website.vercel.app,https://quantz-ide.vercel.app
+#   QUANTZ_DEV_EMAIL=false
+#   RESEND_API_KEY=...            (optional)
+#   QUANTZ_EMAIL_FROM=Quantz <no-reply@example.com>
+#   GITHUB_CLIENT_ID=...          (optional)
+#   GITHUB_CLIENT_SECRET=...      (optional)
+#
+# Put a TLS reverse proxy (Caddy, nginx) in front for wss://…/relay; see infrastructure/Caddyfile.
+
+[Unit]
+Description=Quantz API and worker relay
+Documentation=https://github.com/abgreplicationerr5-maker/Quantz
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantz
+Group=quantz
+WorkingDirectory=/opt/quantz
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=QUANTZ_API_DATA_DIR=/var/lib/quantz-api
+EnvironmentFile=/etc/quantz/api.env
+ExecStart=/usr/bin/npm run start -w @quantz/api
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+SyslogIdentifier=quantz-api
+
+# Runtime state (SQLite database + node:sqlite WAL files) lives in StateDirectory,
+# which systemd creates and chowns to the service user.
+StateDirectory=quantz-api
+StateDirectoryMode=0750
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/quantz-api
+UMask=0027
+
+# Resource limits
+LimitNOFILE=65536
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

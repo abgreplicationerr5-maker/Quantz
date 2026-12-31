@@ -1,0 +1,71 @@
+# Quantz worker (relay mode) — systemd unit.
+#
+# The worker connects outbound to your Quantz API relay, so no inbound ports are needed.
+#
+# Install (example layout):
+#   sudo useradd --system --create-home --home-dir /var/lib/quantz-worker --shell /bin/bash quantz-worker
+#   sudo install -m 755 quantz-worker /usr/local/bin/quantz-worker
+#   sudo mkdir -p /srv/quantz/workspace && sudo chown -R quantz-worker:quantz-worker /srv/quantz/workspace
+#   sudo mkdir -p /etc/quantz
+#   # Create a pairing code in the Quantz editor (Cloud -> Environments -> Paired worker),
+#   # then enroll once as the service user:
+#   sudo -u quantz-worker QUANTZ_WORKER_DATA_DIR=/var/lib/quantz-worker \
+#     quantz-worker enroll --api https://api.example.com --code ABCD-1234 --name "Build box"
+#   # /etc/quantz/worker.env (mode 0600):
+#   #   QUANTZ_WORKER_DATA_DIR=/var/lib/quantz-worker
+#   #   QUANTZ_WORKER_WORKSPACE=/srv/quantz/workspace
+#   #   QUANTZ_RELAY_URL=wss://api.example.com/relay
+#   #   QUANTZ_LLAMA_SERVER=/usr/local/bin/llama-server   (optional, Local AI Model mode)
+#   #   HF_TOKEN=...                                       (optional, gated Hugging Face repos)
+#   sudo cp infrastructure/systemd/quantz-worker.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now quantz-worker
+#
+# For a direct WebSocket server instead of the relay, run:
+#   ExecStart=/usr/local/bin/quantz-worker serve --listen 127.0.0.1:8790 --workspace /srv/quantz/workspace
+# and make sure QUANTZ_WORKER_DATA_DIR or --data-dir is set for the local SQLite/database state.
+
+[Unit]
+Description=Quantz development worker
+Documentation=https://github.com/abgreplicationerr5-maker/Quantz
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantz-worker
+Group=quantz-worker
+WorkingDirectory=/var/lib/quantz-worker
+EnvironmentFile=/etc/quantz/worker.env
+ExecStart=/usr/local/bin/quantz-worker connect --workspace /srv/quantz/workspace
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+SyslogIdentifier=quantz-worker
+
+# Hardening. The worker runs user build commands, terminals and Git in the workspace,
+# so it keeps write access to its workspace and state directory. ProtectHome is off by
+# default only because toolchains cache into $HOME; uncomment it when your builds do not.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/quantz-worker /srv/quantz/workspace
+UMask=0027
+# ProtectHome=true
+
+# A worker may run several concurrent builds; PTY children live in the same cgroup.
+LimitNOFILE=65536
+TasksMax=2048
+
+[Install]
+WantedBy=multi-user.target

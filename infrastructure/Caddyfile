@@ -1,0 +1,31 @@
+# Quantz reverse proxy (Caddy v2).
+#
+# Terminates TLS for your Quantz API and forwards HTTP plus the WebSocket relay
+# (`/relay`) to the `api` service on the Compose network. Caddy v2 upgrades
+# WebSocket connections transparently, so no extra matcher is required.
+#
+# Required environment variable: QUANTZ_DOMAIN (for example api.example.com).
+# Point an A/AAAA record for that host at this machine and open ports 80 and 443.
+
+{$QUANTZ_DOMAIN} {
+	encode zstd gzip
+
+	# Security headers for browser clients. The API itself sets CORS headers.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# API + WebSocket relay (/relay upgrades to WebSocket).
+	reverse_proxy api:8787 {
+		# Long-lived relay sockets and streamed responses.
+		flush_interval -1
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
