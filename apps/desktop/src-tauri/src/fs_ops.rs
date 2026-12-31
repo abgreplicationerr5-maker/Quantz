@@ -86,7 +86,7 @@ pub fn fs_read(path: String, max_bytes: Option<usize>) -> Result<FsReadResult, S
     let cap = max_bytes.unwrap_or(DEFAULT_READ_CAP).max(1) as u64;
     let mut file = fs::File::open(&p).map_err(|e| format!("Cannot open {path}: {e}"))?;
     let mut buf: Vec<u8> = Vec::with_capacity(size.min(cap) as usize);
-    file.by_ref()
+    Read::by_ref(&mut file)
         .take(cap)
         .read_to_end(&mut buf)
         .map_err(|e| format!("Cannot read {path}: {e}"))?;

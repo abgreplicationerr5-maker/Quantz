@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 pub fn mtime_ms(meta: &std::fs::Metadata) -> Option<u64> {
     meta.modified()
