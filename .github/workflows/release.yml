@@ -155,6 +155,13 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
+          # download-artifact keeps the directory layout of the bundle globs; flatten it first.
+          for d in appimage deb msi nsis; do
+            if [ -d "$d" ]; then
+              find "$d" -maxdepth 1 -type f -exec mv -t . {} +
+              rmdir "$d"
+            fi
+          done
           ls -la
           for f in \
             quantz-worker-linux-amd64 \
@@ -183,6 +190,12 @@ jobs:
             echo "::error::Missing desktop installers (expected .deb, .AppImage, .exe, .msi and .dmg)"
             exit 1
           fi
+          # Checksums for every release asset (installers and worker binaries).
+          sha256sum "${deb[@]}" "${appimage[@]}" "${exe[@]}" "${msi[@]}" "${dmg[@]}" \
+            quantz-worker-linux-amd64 quantz-worker-linux-arm64 \
+            quantz-worker-darwin-amd64 quantz-worker-darwin-arm64 \
+            quantz-worker-windows-amd64.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
@@ -198,8 +211,9 @@ jobs:
 
             ## Downloads
 
-            - **Desktop (unsigned builds):** Windows installer (`.exe` / `.msi`), macOS disk image (`.dmg`), Linux packages (`.deb` / `.AppImage`). These builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper show a warning on first launch.
-            - **Worker:** single static binary for Linux, macOS and Windows (`quantz-worker-<os>-<arch>`). Checksums are in `quantz-worker_SHA256SUMS.txt`.
+            - **Desktop (unsigned builds):** Windows installer (`.exe` / `.msi`), macOS disk image (`.dmg` for Apple Silicon), Linux packages (`.deb` / `.AppImage`). These builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper show a warning on first launch.
+            - **Worker:** single static binary for Linux, macOS and Windows (`quantz-worker-<os>-<arch>`).
+            - **Checksums:** `SHA256SUMS.txt` covers every installer and worker binary. `quantz-worker_SHA256SUMS.txt` covers worker binaries only and is used by the install script.
 
             ## Install the worker
 
@@ -217,6 +231,7 @@ jobs:
             dist/quantz-worker-darwin-arm64
             dist/quantz-worker-windows-amd64.exe
             dist/quantz-worker_SHA256SUMS.txt
+            dist/SHA256SUMS.txt
             dist/Quantz_*.deb
             dist/Quantz_*.AppImage
             dist/Quantz_*.exe

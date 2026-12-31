@@ -118,10 +118,10 @@ Download the installer for your platform from [GitHub Releases](https://github.c
 | Platform | Files |
 | --- | --- |
 | Windows 10/11 x64 | `.exe` (NSIS installer) and `.msi` |
-| Linux x86-64 | `.AppImage`, `.deb` and `.rpm` (needs WebKitGTK 4.1) |
-| macOS 11+ | `.dmg` for Apple Silicon and Intel |
+| Linux x86-64 | `.AppImage` and `.deb` (needs WebKitGTK 4.1) |
+| macOS 11+ (Apple Silicon) | `.dmg` (arm64). Intel Macs can use the browser IDE or build from source. |
 
-Desktop builds are unsigned. Verify the SHA-256 checksum of each file before you install it. Tauri builds are produced by `.github/workflows/release.yml`.
+Desktop builds are unsigned. SHA-256 checksums for every installer and worker binary are in `SHA256SUMS.txt` on each release. Tauri builds are produced by `.github/workflows/release.yml`.
 
 ### Worker
 

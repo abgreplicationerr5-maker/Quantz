@@ -37,20 +37,17 @@ export function Installation() {
               <td>Built for Apple Silicon (<code>aarch64-apple-darwin</code>).</td>
             </tr>
             <tr>
-              <td>macOS (Intel)</td>
-              <td><code>.dmg</code></td>
-              <td>Built for Intel Macs (<code>x86_64-apple-darwin</code>).</td>
-            </tr>
-            <tr>
               <td>Linux x86-64</td>
-              <td><code>.AppImage</code>, <code>.deb</code>, <code>.rpm</code></td>
+              <td><code>.AppImage</code>, <code>.deb</code></td>
               <td>Needs WebKitGTK 4.1. On Debian or Ubuntu: <code>libwebkit2gtk-4.1-0</code>.</td>
             </tr>
           </tbody>
         </table>
         <p>
-          Release builds are unsigned unless signing credentials are added to the repository secrets. Verify the
-          SHA-256 checksum of every file against <code>SHA256SUMS.txt</code> from the same release before you run it.
+          Intel Macs are not covered by the prebuilt .dmg; use the browser IDE or build from source with
+          <code>cargo tauri build --target x86_64-apple-darwin</code>. Release builds are unsigned unless signing
+          credentials are added to the repository secrets. Verify the SHA-256 checksum of every file against
+          <code>SHA256SUMS.txt</code> from the same release before you run it.
         </p>
       </DocSection>
 
