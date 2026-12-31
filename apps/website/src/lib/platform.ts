@@ -58,7 +58,7 @@ export function osInstallKind(os: OsKey): string {
     case 'windows':
       return 'Windows 10 and 11 · x64';
     case 'macos':
-      return 'macOS 11 or later · Apple Silicon';
+      return 'macOS 11 or later · Apple Silicon and Intel';
     case 'linux':
       return 'Linux x86-64 · WebKitGTK 4.1';
     default:

@@ -6,6 +6,7 @@ import { readTextFileSafe, walkWorkspace } from './fs';
 import { fileLanguage, getIndex, refreshDir, takeCheckpointFromPrevious } from './workspace';
 import { gitDiff, gitStatus, runShellCommand } from './environments';
 import { getVaultExtra } from './credentials';
+import { createMcpBridge } from './mcp-runtime';
 import { useAppStore } from '../state/app-store';
 
 function parentDir(path: string): string {
@@ -261,6 +262,8 @@ export function createAgentRuntime(): AgentRuntime {
       const cp = await takeCheckpointFromPrevious(label, previous, 'agent');
       return cp.id;
     },
+
+    mcp: createMcpBridge(),
   };
   return runtime;
 }

@@ -43,11 +43,24 @@ export interface CommandOptions {
   label?: string;
 }
 
+/** Bridge to the MCP servers configured by the user. Tools come from `tools()`; calls run through `call()`. */
+export interface AgentMcpBridge {
+  /** Enabled MCP tool definitions for this turn. */
+  tools(): ToolDefinition[];
+  /** True when the tool can change state outside Quantz and needs approval by default. */
+  isDestructive(name: string): boolean;
+  /** Human-readable step title, for example "DeepWiki · ask_wiki_question". */
+  title?(name: string, args: Record<string, unknown>): string;
+  call(name: string, args: string | Record<string, unknown>, signal?: AbortSignal): Promise<ToolExecutionResult>;
+}
+
 /**
  * Everything the agent may touch in the user's project. The editor implements this over the
  * active filesystem + command runtime (worker, desktop backend, or browser workspace).
  */
 export interface AgentRuntime {
+  /** MCP tools the user connected. The loop offers them to the model and routes calls back here. */
+  mcp?: AgentMcpBridge;
   readFile(path: string): Promise<string>;
   writeFile(path: string, content: string): Promise<void>;
   deleteFile(path: string): Promise<void>;

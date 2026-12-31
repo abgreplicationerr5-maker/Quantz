@@ -6,3 +6,4 @@ export * from './loop';
 export * from './memory';
 export * from './references';
 export * from './codebase';
+export * from './mcp';

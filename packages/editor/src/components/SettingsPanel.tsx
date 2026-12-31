@@ -8,6 +8,8 @@ import { setApiBaseUrl, signOutApi, signOutSupabase } from '../lib/auth';
 import { toast } from '../lib/toast-bridge';
 import { useAppStore } from '../state/app-store';
 import { useChatStore } from '../state/chat-store';
+import { useMcpStore } from '../state/mcp-store';
+import { McpSettings } from './McpSettings';
 
 /* ------------------------------------------------------------------ */
 /* Layout helpers                                                      */
@@ -64,6 +66,8 @@ export function SettingsPanel() {
   const projectSettings = useAppStore((s) => s.projectSettings);
   const auth = useAppStore((s) => s.auth);
   const vaultLocked = useChatStore((s) => s.vaultLocked);
+  const mcpStatuses = useMcpStore((s) => s.statuses);
+  const mcpTools = Object.values(mcpStatuses).flatMap((status) => status.tools);
 
   const update = (patch: Partial<EditorSettings>) => useAppStore.getState().updateSettings(patch);
   const updateProject = (patch: Partial<ProjectSettings>) => useAppStore.getState().updateProjectSettings(patch);
@@ -495,12 +499,36 @@ export function SettingsPanel() {
                   </Select>
                 </div>
               ))}
+              {mcpTools.map((tool) => (
+                <div key={tool.qualifiedName} className="grid grid-cols-[1fr_92px] items-center gap-2 border-b border-line-soft/60 px-2 py-1 last:border-b-0">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-code text-[11.5px] text-ink" title={`${tool.serverName}: ${tool.title || tool.name}`}>
+                      {tool.qualifiedName}
+                    </span>
+                    <Badge tone={tool.destructive ? 'warn' : 'accent'}>{tool.destructive ? 'MCP' : 'MCP read'}</Badge>
+                  </span>
+                  <Select
+                    value={permissions[tool.qualifiedName] ?? ''}
+                    onChange={(e) => setPermission(tool.qualifiedName, e.target.value)}
+                    aria-label={`${tool.qualifiedName} permission`}
+                    className="w-full"
+                  >
+                    <option value="">Default</option>
+                    <option value="allow">Allow</option>
+                    <option value="ask">Ask</option>
+                    <option value="deny">Deny</option>
+                  </Select>
+                </div>
+              ))}
             </div>
             <p className="text-[11px] leading-4 text-faint">
-              "Default" follows the default permission above. Tools marked <span className="text-warn">writes</span> can change files or run commands; set them to Ask or Deny to keep manual control.
+              "Default" follows the default permission above. Tools marked <span className="text-warn">writes</span> can change files or run commands; MCP tools marked <span className="text-warn">MCP</span> can act outside Quantz. Set them to Ask or Deny to keep manual control.
             </p>
           </div>
         </Section>
+
+        {/* ---------------- MCP servers ---------------- */}
+        <McpSettings />
 
         {/* ---------------- Project ---------------- */}
         <Section title="Project">

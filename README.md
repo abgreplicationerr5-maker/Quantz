@@ -81,6 +81,7 @@ Local model downloads never start without an explicit request. Before any downlo
 - **Inline AI edit (`Ctrl+K`)** — describe a change for the selection or the cursor. The reply becomes a diff in a review dock. Accept or reject each hunk; the accepted hunks apply to the file and a checkpoint is saved first.
 - **AI chat** — agent modes `Ask` (read-only), `Edit` (file edits with `apply_patch` / `create_file`), `Agent` (all tools), `Plan` (read-only implementation plan), `Debug` (edits plus commands and tests) and `Review` (read-only review of the changeset); streamed replies with reasoning and token usage; attachments (files and images); context chips for `@file`, `@problems`, `@git` and codebase references; history with pin and delete; edit and resend; regenerate; branch a conversation.
 - **Agent tools** — `read_file`, `list_dir`, `search_code`, `create_file`, `apply_patch`, `delete_file`, `run_command`, `run_tests`, `run_build`, `git_status`, `git_diff`, `get_diagnostics`, `fetch_docs`, `install_dependency`, `open_preview`, `take_screenshot`. Destructive actions ask for approval.
+- **MCP servers** — connect Model Context Protocol servers from **Settings → MCP servers**. Quantz speaks Streamable HTTP (JSON or SSE responses) and falls back to legacy HTTP + SSE. Servers and tools have on/off switches; tools marked read-only join every agent mode, other MCP tools ask for approval unless you allow them or use Full auto. Server URLs and headers stay in local storage.
 - **Checkpoints** — AI edits save a snapshot before writing. Restore a checkpoint from Explorer or `Ctrl+Shift+[`.
 - **Ghost-text completions** — inline suggestions in the editor (Tab accepts, Esc dismisses) in cloud API and free modes.
 - **Model picker** — search, recents, favorites, provider logos, context-window and pricing badges, live provider catalogs, AI Horde models with worker counts and queue length.
@@ -119,7 +120,7 @@ Download the installer for your platform from [GitHub Releases](https://github.c
 | --- | --- |
 | Windows 10/11 x64 | `.exe` (NSIS installer) and `.msi` |
 | Linux x86-64 | `.AppImage` and `.deb` (needs WebKitGTK 4.1) |
-| macOS 11+ (Apple Silicon) | `.dmg` (arm64). Intel Macs can use the browser IDE or build from source. |
+| macOS 11+ | `.dmg` for Apple Silicon (`aarch64`) and Intel (`x64`). |
 
 Desktop builds are unsigned. SHA-256 checksums for every installer and worker binary are in `SHA256SUMS.txt` on each release. Tauri builds are produced by `.github/workflows/release.yml`.
 
@@ -245,7 +246,7 @@ More detail: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [CONTRIBUTING.md](CO
 | `packages/editor` | Editor application: layout, panels, chat, agent UI, checkpoints, themes, Monaco, xterm |
 | `packages/providers` | Adapters for the 19 providers, SSE parsing, tool calls, reasoning, catalogs, capabilities |
 | `packages/ai` | Mode definitions, vault encryption, Free API clients, usage accounting |
-| `packages/agent` | Agent loop, tools, patch engine, codebase index, secret guard, checkpoints hook |
+| `packages/agent` | Agent loop, tools, patch engine, codebase index, secret guard, checkpoints hook, Model Context Protocol client (`mcp.ts`) |
 | `packages/inference` | Hugging Face model search, GGUF metadata, quantization and hardware-fit planner |
 | `packages/environments` | Worker client, transports, relay/API client, Vercel Sandbox client |
 | `packages/git` | Git diffs, GitHub API client, issue-to-task helpers |
@@ -255,18 +256,19 @@ More detail: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [CONTRIBUTING.md](CO
 | `packages/ui` | Design tokens, Tailwind preset, primitives, provider logos |
 | `supabase/migrations` | Quantz Cloud database schema and row-level security |
 | `infrastructure` | Docker, Compose, Caddy and systemd files for self-hosting |
-| `scripts` | Worker install scripts for Linux, macOS and Windows |
+| `scripts` | Worker install scripts for Linux, macOS and Windows, and the GitHub OAuth setup helper for Supabase |
 | `docs` | Architecture, self-hosting, cloud and development guides |
 
 ## Status and limits
 
 - Version `0.1.0`. The desktop binaries are unsigned; configure signing and notarization in your own CI secrets to remove warnings.
 - Desktop installers for all platforms are built by the release workflow. The Rust shell could not be compiled in the environment where this release was prepared, so the first real build of the Tauri crate happens in GitHub Actions.
-- Quantz Cloud needs your own Supabase project with `supabase/migrations/20261231000001_init.sql` applied and `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` set. GitHub OAuth must be enabled in that Supabase project if you want that button to work; email and password sign-in works without it.
+- Quantz Cloud needs your own Supabase project with `supabase/migrations/20261231000001_init.sql` applied and `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` set. GitHub sign-in needs a GitHub OAuth App and the provider enabled in that Supabase project: run `scripts/configure-github-oauth.sh` or use the Supabase dashboard (see [docs/CLOUD.md](docs/CLOUD.md)). Email and password sign-in works without it; the GitHub button stays disabled with a hint until the provider is enabled.
 - Managed Vercel Sandbox environments need a Vercel token. Without one, use a worker.
 - Local AI Model needs a `llama-server` binary from llama.cpp on the worker machine or the desktop app.
 - Free API requests are handled by community volunteers and third-party hosts. Queues are common and limits apply.
-- The website lists two items (Model Context Protocol servers and a Debug Adapter Protocol debugger) that are not implemented in this release. The Run & Debug panel runs tasks and shell commands; it is not a DAP debugger.
+- A Debug Adapter Protocol debugger is not implemented. The Run & Debug panel runs tasks and shell commands; it is not a DAP debugger.
+- MCP support covers remote servers over Streamable HTTP and legacy HTTP + SSE. Local stdio servers are not supported, and each server must allow browser requests from the IDE origin (CORS).
 
 ## License
 

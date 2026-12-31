@@ -32,9 +32,9 @@ export function Installation() {
               <td>x64. The installer includes the WebView2 bootstrapper requirement check.</td>
             </tr>
             <tr>
-              <td>macOS (Apple Silicon)</td>
+              <td>macOS 11+</td>
               <td><code>.dmg</code></td>
-              <td>Built for Apple Silicon (<code>aarch64-apple-darwin</code>).</td>
+              <td>Separate builds for Apple Silicon (<code>aarch64-apple-darwin</code>) and Intel (<code>x86_64-apple-darwin</code>).</td>
             </tr>
             <tr>
               <td>Linux x86-64</td>
@@ -44,8 +44,7 @@ export function Installation() {
           </tbody>
         </table>
         <p>
-          Intel Macs are not covered by the prebuilt .dmg; use the browser IDE or build from source with
-          <code>cargo tauri build --target x86_64-apple-darwin</code>. Release builds are unsigned unless signing
+          Pick the Apple Silicon or Intel <code>.dmg</code> for your Mac. Release builds are unsigned unless signing
           credentials are added to the repository secrets. Verify the SHA-256 checksum of every file against
           <code>SHA256SUMS.txt</code> from the same release before you run it.
         </p>

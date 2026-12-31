@@ -88,7 +88,7 @@ function TerminalView({ terminal, visible }: { terminal: TerminalInfo; visible: 
     const term = new XTerm({
       fontFamily: `'${useAppStore.getState().settings.fontCode}', 'JetBrains Mono Variable', ui-monospace, monospace`,
       fontSize: Math.max(10, useAppStore.getState().editorFontSize),
-      lineHeight: 1.25,
+      lineHeight: 1.0,
       cursorBlink: true,
       cursorStyle: 'bar',
       allowProposedApi: false,

@@ -60,7 +60,21 @@ Quantz Cloud uses Supabase Auth and Postgres.
 2. Open the SQL editor and run the contents of [`supabase/migrations/20261231000001_init.sql`](../supabase/migrations/20261231000001_init.sql). With the Supabase CLI you can also use `supabase db push`.
 3. The migration creates `profiles`, `conversations`, `user_settings` and `vault_items`, enables row-level security on all four, adds policies for `auth.uid() = user_id`, and adds the `on_auth_user_created` trigger that fills `profiles`.
 4. In Authentication settings, enable email sign-up. Email and password sign-in works without OAuth providers.
-5. Optional: enable the GitHub provider in Supabase if you want a "Continue with GitHub" button. Use the callback URL Supabase shows for your project.
+5. Optional: enable "Continue with GitHub". Create a GitHub OAuth App at <https://github.com/settings/applications/new> with these values:
+   - **Homepage URL**: `https://quantz-ide.vercel.app`
+   - **Authorization callback URL**: `https://YOUR-PROJECT.supabase.co/auth/v1/callback`
+
+   Then turn on the GitHub provider in Supabase (Authentication → Providers → GitHub) with the client ID and secret, or update it from a terminal with a Supabase personal access token (<https://supabase.com/dashboard/account/tokens>):
+
+   ```sh
+   SUPABASE_ACCESS_TOKEN=sbp_... \
+   SUPABASE_PROJECT_REF=YOUR-PROJECT \
+   GITHUB_OAUTH_CLIENT_ID=... \
+   GITHUB_OAUTH_CLIENT_SECRET=... \
+   ./scripts/configure-github-oauth.sh
+   ```
+
+   In Authentication → URL Configuration, set the Site URL to `https://quantz-ide.vercel.app` and add `https://quantz-ide.vercel.app/**` and `https://quantz-website.vercel.app/**` to the redirect URLs. The editor reads Supabase's public auth settings, so the GitHub button stays disabled with a short hint until the provider is enabled.
 6. Copy the project URL and the publishable/anon key into the build environment:
 
    ```sh
@@ -88,10 +102,36 @@ Sync runs with a short debounce after changes while you are signed in. A failure
 
 In the web IDE or desktop app choose the account button in the title bar (or **Sign in / Account** in the activity bar). The Account dialog has two tabs:
 
-- **Quantz Cloud** — email and password sign in or account creation with Supabase. On success the dialog shows your account card, a `Quantz Cloud` badge and a **Sign out** button.
-- **Self-hosted server** — register or sign in against a Quantz API (see [SELF_HOSTING.md](SELF_HOSTING.md)).
+- **Quantz Cloud** — email and password sign in or account creation with Supabase, plus **Continue with GitHub** when the GitHub provider is enabled. On success the dialog shows your account card, a `Quantz Cloud` badge and a **Sign out** button.
+- **Self-hosted server** — register or sign in against a Quantz API (see [SELF_HOSTING.md](SELF_HOSTING.md)), or use **Continue with GitHub** when the API has `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` set. The callback URL is `${QUANTZ_PUBLIC_URL}/v1/auth/github/callback`.
 
 Signing out clears the active cloud session. Local conversations stay on the device.
+
+## MCP servers
+
+The agent can call tools from remote Model Context Protocol (MCP) servers. Add them in **Settings → MCP servers**.
+
+1. Choose **Add MCP server**.
+2. Enter a name (optional), the server URL and, if needed, request headers (one `Name: Value` per line, for example `Authorization: Bearer …`). Leave transport on **Auto-detect** unless the server needs a fixed one.
+3. Choose **Add and connect**. Quantz opens an MCP session (Streamable HTTP first, legacy HTTP + SSE as a fallback), lists the tools and shows them in the card.
+4. Use the switches to disable a server or single tools. **Tool permissions** lists each MCP tool with `Default`, `Allow`, `Ask` and `Deny`.
+
+How MCP tools run:
+
+- Tool names sent to the model look like `mcp__<server>__<tool>` (for example `mcp__deepwiki__ask_wiki_question`).
+- `Ask`, `Plan` and `Review` offer only tools the server marks read-only (`readOnlyHint`). `Edit`, `Agent` and `Debug` offer all enabled tools.
+- MCP tools that are not marked read-only ask for approval unless the tool permission is `Allow` or the agent is in Full auto mode. MCP tools can act on external services, not only inside the workspace.
+- Enabled servers reconnect automatically before an agent turn when they are not connected yet. Connection errors stay in the server card and never block the chat.
+
+Public examples that allow browser requests:
+
+| Server | URL |
+| --- | --- |
+| DeepWiki | `https://mcp.deepwiki.com/mcp` |
+| Microsoft Learn | `https://learn.microsoft.com/api/mcp` |
+| Context7 | `https://mcp.context7.com/mcp` |
+
+Server URLs, headers and tool switches are stored only in local storage (`quantz.mcp.v1`) on this device. They are not synced to Quantz Cloud. Remote servers must allow requests from the IDE origin (CORS). stdio MCP servers are not supported.
 
 ## Encrypted vault
 
@@ -159,6 +199,7 @@ The Deployments panel talks to the Vercel REST API directly with a token you pro
 | Quantz Cloud sign-in | Your Supabase project (conversations, settings, encrypted vault blob, profile) |
 | Self-hosted server sign-in | Your Quantz API |
 | Worker via relay | Your Quantz API relay (frames pass through unchanged and are not stored) |
+| MCP tool call | The MCP server you call (tool name, arguments and its response) |
 
 ## Limits
 
@@ -166,3 +207,4 @@ The Deployments panel talks to the Vercel REST API directly with a token you pro
 - Cloud accounts require your Supabase project configuration. A build without `VITE_SUPABASE_URL` shows a notice in the Account dialog and only offers the self-hosted server tab.
 - Desktop installers are unsigned.
 - The browser IDE has no local shell or Git without a connected worker. Connect a worker (direct or relay) or use the desktop app for terminal, Git, tasks, databases and local models.
+- MCP support covers remote servers over Streamable HTTP and legacy HTTP + SSE. Local stdio servers are not supported, and each server must allow browser requests (CORS).

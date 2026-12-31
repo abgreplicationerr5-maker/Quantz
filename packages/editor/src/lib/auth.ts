@@ -188,6 +188,8 @@ function explainAuthError(error: unknown): string {
   if (/already registered|already exists/i.test(message)) return 'An account with this email already exists. Sign in instead.';
   if (/rate limit|too many/i.test(message)) return 'Too many attempts. Wait a moment and try again.';
   if (/fetch|network/i.test(message)) return 'Could not reach the account service. Check your connection.';
+  if (/provider is not enabled|unsupported provider/i.test(message)) return 'GitHub sign-in is not enabled for this deployment yet. Sign in with email instead.';
+  if (/access_denied|user denied|cancelled/i.test(message)) return 'GitHub sign-in was cancelled.';
   return message;
 }
 
@@ -213,11 +215,92 @@ export async function signInSupabase(email: string, password: string): Promise<A
   return toAuthUser(data.session.user);
 }
 
+let githubProviderCheck: Promise<boolean> | null = null;
+
+/** Ask the Supabase project whether the GitHub OAuth provider is enabled. */
+export async function githubOAuthAvailable(): Promise<boolean> {
+  if (!supabaseConfigured()) return false;
+  if (!githubProviderCheck) {
+    githubProviderCheck = fetch(`${SUPABASE_URL.replace(/\/+$/, '')}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Accept: 'application/json' },
+    })
+      .then(async (res) => {
+        if (!res.ok) return false;
+        const data = (await res.json()) as { external?: { github?: boolean } };
+        return Boolean(data.external?.github);
+      })
+      .catch(() => {
+        githubProviderCheck = null;
+        return false;
+      });
+  }
+  return githubProviderCheck;
+}
+
 export async function signInWithGitHubSupabase(): Promise<void> {
   const client = QZ.supabase;
   if (!client) throw new Error('Quantz Cloud accounts are not configured in this build.');
-  const { error } = await client.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: window.location.origin + window.location.pathname } });
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  const { error } = await client.auth.signInWithOAuth({
+    provider: 'github',
+    options: { redirectTo, scopes: 'read:user user:email' },
+  });
   if (error) throw new Error(explainAuthError(error));
+}
+
+/** Send the browser to the self-hosted Quantz API GitHub OAuth start endpoint. */
+export function startApiGitHubOAuth(baseUrl: string): void {
+  const clean = baseUrl.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(clean)) throw new Error('Enter the server URL, for example https://api.example.com.');
+  setApiBaseUrl(clean);
+  const client = getApiClient();
+  if (!client) throw new Error('Enter your server URL first.');
+  window.location.assign(client.githubOAuthUrl(`${window.location.origin}${window.location.pathname}`));
+}
+
+/**
+ * Finish OAuth redirects. Supabase sessions are picked up by detectSessionInUrl; this handles
+ * self-hosted API `#auth_token=...` redirects and clears provider error parameters from the URL.
+ */
+export async function handleOAuthRedirect(): Promise<void> {
+  if (typeof window === 'undefined' || !window.location.hash) return;
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const authToken = params.get('auth_token');
+  const githubLogin = params.get('github');
+  const providerError = !authToken && !params.has('access_token') ? params.get('error_description') || params.get('error') : null;
+  if (!authToken && !providerError) return;
+  params.delete('auth_token');
+  params.delete('github');
+  params.delete('error');
+  params.delete('error_code');
+  params.delete('error_description');
+  const rest = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${rest ? `#${rest}` : ''}`);
+  if (providerError) {
+    toast({ title: 'Sign-in did not finish', description: explainAuthError(decodeURIComponent(providerError.replace(/\+/g, ' '))), tone: 'warn' });
+    return;
+  }
+  if (!authToken) return;
+  const base = useAppStore.getState().auth.apiBaseUrl || lsGet<string>('quantz.apiBaseUrl', '') || QZ.desktopApiBase;
+  if (!base) {
+    toast({ title: 'GitHub sign-in finished without a server URL', description: 'Open Account → Self-hosted server, enter your server URL, then sign in again.', tone: 'warn' });
+    return;
+  }
+  setApiBaseUrl(base);
+  const client = getApiClient();
+  if (!client) return;
+  client.setToken(authToken);
+  useAppStore.getState().setAuth({ apiToken: authToken });
+  try {
+    const { user } = await client.me();
+    useAppStore.getState().setAuth({ apiUser: { id: user.id, email: user.email, name: user.name ?? githubLogin ?? null, source: 'api' } });
+    toast({ title: `Signed in with GitHub as ${user.name || githubLogin || user.email}`, tone: 'success' });
+  } catch {
+    lsDel('quantz.apiToken');
+    useAppStore.getState().setAuth({ apiToken: null, apiUser: null });
+    QZ.api?.setToken(null);
+    toast({ title: 'GitHub sign-in could not be verified', description: 'The server session expired. Try signing in again.', tone: 'warn' });
+  }
 }
 
 export async function resetPasswordSupabase(email: string): Promise<void> {

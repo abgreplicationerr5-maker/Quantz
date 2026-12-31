@@ -130,7 +130,7 @@ export function assetLabel(name: string): string {
   if (n.includes('worker')) return 'Quantz worker';
   if (n.endsWith('.msi')) return 'Windows installer (MSI)';
   if (n.endsWith('.exe')) return 'Windows installer (EXE)';
-  if (n.endsWith('.dmg')) return 'macOS disk image (DMG)';
+  if (n.endsWith('.dmg')) return n.includes('aarch64') || n.includes('arm64') ? 'macOS disk image (Apple Silicon)' : n.includes('x64') || n.includes('x86') || n.includes('intel') ? 'macOS disk image (Intel)' : 'macOS disk image (DMG)';
   if (n.endsWith('.appimage')) return 'Linux AppImage';
   if (n.endsWith('.deb')) return 'Debian package (DEB)';
   if (n.endsWith('.rpm')) return 'Red Hat package (RPM)';

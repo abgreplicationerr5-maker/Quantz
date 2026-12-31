@@ -18,7 +18,7 @@ import { SITE } from '../lib/site';
 
 const groups: Array<{ kind: AssetKind; title: string; detail: string }> = [
   { kind: 'windows', title: 'Windows', detail: 'Windows 10 and 11 · x64' },
-  { kind: 'macos', title: 'macOS', detail: 'Apple Silicon (arm64) · DMG' },
+  { kind: 'macos', title: 'macOS', detail: 'Apple Silicon (arm64) and Intel (x64) · DMG' },
   { kind: 'linux', title: 'Linux', detail: 'x86-64 · AppImage and DEB' },
   { kind: 'worker', title: 'Quantz worker', detail: 'CLI worker for Linux, macOS and Windows' },
 ];
@@ -175,7 +175,7 @@ export function Download() {
               <dl className="mt-3 border-t border-line text-[13px]">
                 {[
                   ['Windows', 'Windows 10 or 11, x64. Microsoft Edge WebView2 runtime.'],
-                  ['macOS', 'macOS 11 or later on Apple Silicon (arm64). Intel Macs can use the browser IDE or build from source.'],
+                  ['macOS', 'macOS 11 or later. Pick the DMG for Apple Silicon (arm64) or Intel (x64).'],
                   ['Linux', 'x86-64 with WebKitGTK 4.1. AppImage or DEB.'],
                   ['Browser IDE', 'A current Chromium, Firefox or Safari browser. Chromium-based browsers can also open local folders directly.'],
                 ].map(([label, value]) => (

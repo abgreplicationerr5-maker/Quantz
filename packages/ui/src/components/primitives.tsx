@@ -411,8 +411,9 @@ export function Popover({
     let left = align === 'end' ? r.right - pw : r.left;
     left = Math.max(8, Math.min(left, window.innerWidth - pw - 8));
     let top = side === 'bottom' ? r.bottom + offset : r.top - ph - offset;
-    if (side === 'bottom' && top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - offset);
-    if (side === 'top' && top < 8) top = Math.min(window.innerHeight - ph - 8, r.bottom + offset);
+    if (side === 'bottom' && top + ph > window.innerHeight - 8) top = r.top - ph - offset;
+    if (side === 'top' && top < 8) top = r.bottom + offset;
+    top = Math.max(8, Math.min(top, window.innerHeight - ph - 8));
     setPos({ left, top });
   }, [anchorRef, align, side, offset, width]);
 
@@ -468,6 +469,8 @@ export const menuPanelClass =
 export interface MenuItem {
   id: string;
   label?: string;
+  /** Secondary line under the label. The label and description wrap instead of truncating. */
+  description?: string;
   icon?: ReactNode;
   shortcut?: string;
   danger?: boolean;
@@ -570,15 +573,25 @@ export function MenuList({
               onClose();
             }}
             className={cn(
-              'flex h-[26px] w-full items-center gap-2 rounded px-2 text-left text-sm transition-colors duration-fast disabled:opacity-40',
+              'flex w-full items-start gap-2 rounded px-2 text-left text-sm transition-colors duration-fast disabled:opacity-40',
+              item.description ? 'py-1.5' : 'h-[26px] items-center',
               i === active ? 'bg-hover text-ink' : 'text-ink/90',
               item.danger && 'text-danger',
             )}
           >
-            {item.icon && <span className={cn('flex h-3.5 w-3.5 items-center justify-center text-muted', item.danger && 'text-danger')}>{item.icon}</span>}
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            {item.checked && <Check className="h-3.5 w-3.5 text-accent" />}
-            {item.shortcut && <span className="font-mono text-[10.5px] text-faint">{item.shortcut}</span>}
+            {item.icon && (
+              <span className={cn('flex h-3.5 w-3.5 shrink-0 items-center justify-center text-muted', item.description && 'mt-[3px]', item.danger && 'text-danger')}>
+                {item.icon}
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className={cn('block', item.description ? 'whitespace-normal break-words text-[12.5px] leading-[17px]' : 'truncate')}>{item.label}</span>
+              {item.description && (
+                <span className="mt-0.5 block whitespace-normal break-words text-[11px] leading-[15px] text-faint">{item.description}</span>
+              )}
+            </span>
+            {item.checked && <Check className={cn('h-3.5 w-3.5 shrink-0 text-accent', item.description && 'mt-[3px]')} />}
+            {item.shortcut && <span className="shrink-0 font-mono text-[10.5px] text-faint">{item.shortcut}</span>}
           </button>
         );
       })}

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Check, Cloud, ExternalLink, Server } from 'lucide-react';
+import { AlertCircle, Check, Cloud, ExternalLink, GitBranch, Server } from 'lucide-react';
 import { Badge, Button, Field, Input, Kbd, Modal, QuantzMark, cn, useToast } from '@quantz/ui';
 import { QZ } from '../lib/context';
 import {
   friendlyApiError,
+  githubOAuthAvailable,
   registerApi,
   resetPasswordSupabase,
   setApiBaseUrl,
@@ -13,6 +14,7 @@ import {
   signOutApi,
   signOutSupabase,
   signUpSupabase,
+  startApiGitHubOAuth,
   supabaseConfigured,
   verifyApiEmail,
 } from '../lib/auth';
@@ -52,6 +54,7 @@ export function AuthDialog() {
   const cloudUser = auth.user?.source === 'supabase' ? auth.user : null;
   const serverUser = auth.apiUser;
   const cloudAvailable = supabaseConfigured();
+  const [githubReady, setGithubReady] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +63,18 @@ export function AuthDialog() {
     setBaseUrl(useAppStore.getState().auth.apiBaseUrl || QZ.desktopApiBase || 'http://localhost:8787');
     setTab(useAppStore.getState().auth.user?.source === 'api' || useAppStore.getState().auth.apiUser ? 'server' : 'cloud');
   }, [open]);
+
+  useEffect(() => {
+    if (!open || tab !== 'cloud' || !cloudAvailable) return;
+    let active = true;
+    setGithubReady(null);
+    void githubOAuthAvailable().then((ready) => {
+      if (active) setGithubReady(ready);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, tab, cloudAvailable]);
 
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -276,12 +291,17 @@ export function AuthDialog() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={!cloudAvailable || busy}
+                  className="gap-1.5"
+                  disabled={!cloudAvailable || busy || githubReady === false}
                   onClick={() => run(async () => signInWithGitHubSupabase())}
                 >
-                  Continue with GitHub
+                  <GitBranch size={13} /> Continue with GitHub
                 </Button>
-                <p className="text-[10.5px] leading-4 text-faint">GitHub sign-in requires the GitHub OAuth provider to be enabled in the Supabase project.</p>
+                <p className="text-[10.5px] leading-4 text-faint">
+                  {githubReady === false
+                    ? 'GitHub sign-in is not enabled for this Quantz Cloud deployment yet. Email sign-in works in the meantime.'
+                    : 'Use your GitHub account. New GitHub users get a Quantz Cloud account automatically.'}
+                </p>
               </form>
             )}
           </>
@@ -384,8 +404,21 @@ export function AuthDialog() {
                 <Button type="submit" variant="primary" size="sm" loading={busy}>
                   {mode === 'signin' ? 'Sign in to server' : 'Create server account'}
                 </Button>
+                <div className="my-1 flex items-center gap-2 text-[10.5px] uppercase tracking-wide text-faint">
+                  <span className="h-px flex-1 bg-line-soft" /> or <span className="h-px flex-1 bg-line-soft" />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="gap-1.5"
+                  disabled={busy}
+                  onClick={() => run(async () => startApiGitHubOAuth(baseUrl))}
+                >
+                  <GitBranch size={13} /> Continue with GitHub
+                </Button>
                 <p className="text-[10.5px] leading-4 text-faint">
-                  The server is optional. It adds accounts, cloud conversations, encrypted vault sync and worker pairing/relay. See apps/api/README.md to run it.
+                  The server is optional. It adds accounts, cloud conversations, encrypted vault sync and worker pairing/relay. GitHub sign-in works when the server has GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET set. See apps/api/README.md to run it.
                 </p>
               </form>
             )}

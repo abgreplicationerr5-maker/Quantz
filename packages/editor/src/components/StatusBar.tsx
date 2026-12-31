@@ -79,14 +79,14 @@ export function StatusBar() {
   }
 
   return (
-    <footer className="flex h-[23px] shrink-0 items-center justify-between border-t border-line-soft bg-sidebar px-1 text-2xs text-muted">
-      <div className="flex min-w-0 items-center gap-0.5">
+    <footer className="flex h-[23px] shrink-0 items-center justify-between gap-1 overflow-hidden border-t border-line-soft bg-sidebar px-1 text-2xs text-muted">
+      <div className="flex min-w-0 items-center gap-0.5 overflow-hidden">
         <button
           type="button"
           onClick={() => {
             useAppStore.setState({ sidebarView: 'explorer', sidebarVisible: true });
           }}
-          className="flex h-full items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink"
+          className="hidden h-full items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink sm:flex"
           title="Workspace"
         >
           <span className="max-w-[150px] truncate">{workspaceName || 'No workspace'}</span>
@@ -94,17 +94,17 @@ export function StatusBar() {
         <button
           type="button"
           onClick={() => (worker || QZ.platform === 'desktop' ? setSidebarView('cloud') : setConnectDialogOpen(true))}
-          className="flex h-full items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink"
+          className="flex h-full shrink-0 items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink"
           title={worker ? `Connected environment: ${worker.env.name}` : 'Connect an environment'}
           data-env-count={envTimeline}
         >
           {envIcon}
-          <span className="max-w-[130px] truncate">{envLabel}</span>
+          <span className="hidden max-w-[130px] truncate sm:inline">{envLabel}</span>
         </button>
         <button
           type="button"
           onClick={openProblems}
-          className={cn('flex h-full items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink', errors > 0 && 'text-danger/90')}
+          className={cn('flex h-full shrink-0 items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink', errors > 0 && 'text-danger/90')}
           title="Problems"
         >
           <AlertCircle size={12} />
@@ -113,7 +113,7 @@ export function StatusBar() {
           <span>{warnings}</span>
         </button>
         {indexStats.status === 'indexing' && (
-          <span className="flex items-center gap-1 px-1.5 text-faint">
+          <span className="hidden items-center gap-1 px-1.5 text-faint sm:flex">
             <Loader2 size={11} className="animate-spin" />
             Indexing…
           </span>
@@ -125,39 +125,44 @@ export function StatusBar() {
         )}
       </div>
 
-      <div className="flex items-center gap-0.5">
+      <div className="flex min-w-0 shrink items-center justify-end gap-0.5">
         <button
           type="button"
           onClick={() => {
             toggleRightPanel(true);
             window.dispatchEvent(new CustomEvent('quantz:focus-composer'));
           }}
-          className="flex h-full max-w-[280px] items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink"
+          className="flex h-full min-w-0 max-w-[150px] items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-ink sm:max-w-[280px]"
           title={`AI: ${ai.mode} — ${ai.model}`}
         >
-          {ai.local ? <Cpu size={12} className="text-accent" /> : <Cloud size={12} className="text-muted" />}
+          {ai.local ? <Cpu size={12} className="shrink-0 text-accent" /> : <Cloud size={12} className="shrink-0 text-muted" />}
           <span className="truncate">{ai.model}</span>
-          <span className="hidden text-faint lg:inline">· {ai.mode}</span>
+          <span className="hidden shrink-0 text-faint lg:inline">· {ai.mode}</span>
         </button>
         {activeTab && (
           <>
-            <span className="mx-1 h-3 w-px bg-line" />
-            <span className="px-1.5" title="Cursor position">
-              Ln {cursor.line}, Col {cursor.column}
-              {cursor.selectionLength > 0 ? ` (${cursor.selectionLength} selected)` : ''}
+            <span className="hidden items-center md:flex">
+              <span className="mx-1 h-3 w-px bg-line" />
+              <span className="px-1.5" title="Cursor position">
+                Ln {cursor.line}, Col {cursor.column}
+                {cursor.selectionLength > 0 ? ` (${cursor.selectionLength} selected)` : ''}
+              </span>
+              <span className="hidden px-1.5 sm:inline" title="Indentation">
+                Spaces: {settings.tabSize}
+              </span>
+              <span className="hidden px-1.5 lg:inline" title="Encoding">
+                {cursor.encoding || 'UTF-8'}
+              </span>
+              <span className="hidden px-1.5 sm:inline" title="Language mode">
+                {languageLabel}
+              </span>
             </span>
-            <span className="hidden px-1.5 sm:inline" title="Indentation">
-              Spaces: {settings.tabSize}
-            </span>
-            <span className="hidden px-1.5 md:inline" title="Encoding">
-              {cursor.encoding || 'UTF-8'}
-            </span>
-            <span className="px-1.5" title="Language mode">
+            <span className="px-1.5 md:hidden" title="Language mode">
               {languageLabel}
             </span>
           </>
         )}
-        {!activeTab && sidebarVisible === false && <span className="px-1.5 text-faint">Sidebar hidden</span>}
+        {!activeTab && sidebarVisible === false && <span className="hidden px-1.5 text-faint sm:inline">Sidebar hidden</span>}
       </div>
     </footer>
   );

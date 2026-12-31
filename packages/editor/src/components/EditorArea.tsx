@@ -396,6 +396,13 @@ function MonacoPane({
   reviewOpenRef.current = Boolean(review && review.paneId === paneId);
   const [nextEditHint, setNextEditHint] = useState<{ instruction: string; x: number; y: number } | null>(null);
   const [foreground, setForeground] = useState(true);
+  const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
+
+  useEffect(() => {
+    const onResize = () => setNarrowViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const toastApi = useToast();
   const toast = useCallback((t: Omit<ToastItem, 'id'>) => {
@@ -423,7 +430,7 @@ function MonacoPane({
       fontSize: useAppStore.getState().editorFontSize,
       fontLigatures: useAppStore.getState().settings.ligatures,
       lineHeight: Math.round(useAppStore.getState().editorFontSize * 1.6),
-      minimap: { enabled: useAppStore.getState().settings.minimap, renderCharacters: false, maxColumn: 90, scale: 1 },
+      minimap: { enabled: useAppStore.getState().settings.minimap && window.innerWidth >= 768, renderCharacters: false, maxColumn: 90, scale: 1 },
       wordWrap: useAppStore.getState().settings.wordWrap ? 'on' : 'off',
       tabSize: useAppStore.getState().settings.tabSize,
       stickyScroll: { enabled: useAppStore.getState().settings.stickyScroll },
@@ -446,7 +453,7 @@ function MonacoPane({
       suggestSelection: 'first',
       suggest: { preview: true, showStatusBar: true, shareSuggestSelections: true },
       parameterHints: { enabled: true },
-      folding: true,
+      folding: window.innerWidth >= 768,
       showFoldingControls: 'mouseover',
       foldingHighlight: true,
       unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: true },
@@ -886,13 +893,14 @@ function MonacoPane({
       fontSize: editorFontSize,
       fontLigatures: settings.ligatures,
       lineHeight: Math.round(editorFontSize * 1.6),
-      minimap: { enabled: settings.minimap, renderCharacters: false, maxColumn: 90, scale: 1 },
-      wordWrap: settings.wordWrap ? 'on' : 'off',
+      minimap: { enabled: settings.minimap && !narrowViewport, renderCharacters: false, maxColumn: 90, scale: 1 },
+      wordWrap: settings.wordWrap || narrowViewport ? 'on' : 'off',
       tabSize: settings.tabSize,
-      stickyScroll: { enabled: settings.stickyScroll },
+      stickyScroll: { enabled: settings.stickyScroll && !narrowViewport },
       bracketPairColorization: { enabled: settings.bracketPairColorization },
+      folding: !narrowViewport,
     });
-  }, [settings.fontCode, settings.ligatures, settings.minimap, settings.wordWrap, settings.tabSize, settings.stickyScroll, settings.bracketPairColorization, settings.autoImport, editorFontSize]);
+  }, [settings.fontCode, settings.ligatures, settings.minimap, settings.wordWrap, settings.tabSize, settings.stickyScroll, settings.bracketPairColorization, settings.autoImport, editorFontSize, narrowViewport]);
 
   useEffect(() => {
     applyMonacoTheme();

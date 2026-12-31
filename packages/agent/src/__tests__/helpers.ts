@@ -23,6 +23,7 @@ export class MemoryRuntime implements AgentRuntime {
   docs = 'Example docs content';
   installs: Array<{ manager: string; pkg: string; dev?: boolean }> = [];
   commandHandler?: (command: string, opts?: CommandOptions) => CommandResult | Promise<CommandResult>;
+  mcp?: AgentRuntime['mcp'];
   private checkpointSeq = 0;
 
   constructor(files: Record<string, string> = {}) {

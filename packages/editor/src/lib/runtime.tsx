@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { Conversation } from '@quantz/shared';
 import { basename } from '@quantz/shared';
 import { QZ } from './context';
-import { initSupabase, restoreApiSession, syncSettings } from './auth';
+import { handleOAuthRedirect, initSupabase, restoreApiSession, syncSettings } from './auth';
 import { applySettingsToDocument } from './settings';
 import { idbAll, idbGet, lsSet } from './storage';
 import { bootWorkspace, loadCheckpoints, saveAllDirty, scheduleAutoSave } from './workspace';
@@ -112,6 +112,7 @@ async function boot(): Promise<void> {
   applySettingsToDocument(app.settings);
   initSupabase();
   restoreApiSession();
+  void handleOAuthRedirect().catch(() => undefined);
 
   const conversations = await loadStoredConversations();
   if (conversations.length) {

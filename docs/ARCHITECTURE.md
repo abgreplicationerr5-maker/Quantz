@@ -35,13 +35,13 @@ The hosted website and browser IDE are static builds. They hold no server state.
 | `packages/shared` | Shared TypeScript types, the worker protocol type map (`protocol.ts`), provider API types, utilities. |
 | `packages/providers` | Registry of 19 providers, adapters, OpenAI-compatible base, SSE parsing, reasoning tag extraction, AWS SigV4 signing, capability inference, tests. |
 | `packages/ai` | Mode definitions (`modes.ts`), AES-256-GCM vault (`vault.ts`), usage accounting, Free API clients (`free/aihorde.ts`, `free/gradio.ts`, `free/custom.ts`, `free/puter.ts`, streaming parser). |
-| `packages/agent` | Agent loop (`loop.ts`), tool definitions (`tools.ts`), patch engine (`patch.ts`: parse, apply, per-hunk selection), codebase symbol index (`codebase.ts`), references (`references.ts`), secret guard (`secret-guard.ts`). |
+| `packages/agent` | Agent loop (`loop.ts`), tool definitions (`tools.ts`), patch engine (`patch.ts`: parse, apply, per-hunk selection), codebase symbol index (`codebase.ts`), references (`references.ts`), secret guard (`secret-guard.ts`), Model Context Protocol client (`mcp.ts`: Streamable HTTP with JSON or SSE responses, legacy HTTP + SSE fallback, tool annotations, result formatting). |
 | `packages/inference` | Hugging Face model search, GGUF metadata parsing, quantization labels, recommended models, hardware-fit planner. |
 | `packages/environments` | WebSocket and direct transports, `WorkerClient`, relay/API client, Vercel Sandbox client. |
 | `packages/git` | Diff helpers, GitHub API client, issue-to-task helpers, pull request body builders. |
 | `packages/database` | SQL statement splitting, PostgreSQL URL parsing and labels, query service, CSV formatting. |
 | `packages/extensions` | Open VSX registry client, VSIX handling, theme parsing (JSONC), extension host SDK. |
-| `packages/editor` | The editor application: state stores (`app-store`, `chat-store`, `env-store`), runtime and services (`lib/runtime.tsx`, `lib/chat.ts`, `lib/credentials.ts`, `lib/environments.ts`, `lib/agent-runtime.ts`, `lib/fs.ts`, `lib/auth.ts`), UI components (panels, chat, dialogs, editor). |
+| `packages/editor` | The editor application: state stores (`app-store`, `chat-store`, `env-store`, `mcp-store`), runtime and services (`lib/runtime.tsx`, `lib/chat.ts`, `lib/credentials.ts`, `lib/environments.ts`, `lib/agent-runtime.ts`, `lib/mcp-runtime.ts`, `lib/fs.ts`, `lib/auth.ts`), UI components (panels, chat, dialogs, editor). |
 | `packages/ui` | Design tokens, Tailwind preset, primitives, icons and provider logos. |
 
 `packages/terminal` exists as a reserved workspace with no source files; terminal rendering lives in the editor's bottom panel using xterm, and PTY handling lives in the worker and the Tauri shell.
@@ -124,6 +124,15 @@ The protocol is JSON frames over one WebSocket. `packages/shared/src/protocol.ts
 - Terminal I/O goes through the worker PTY when an environment is active, or through the Tauri PTY bridge on desktop. The browser without a worker has no local shell.
 - The layout becomes overlay drawers below 960 px viewport width so the editor keeps usable width.
 
+## MCP servers
+
+The editor connects to remote Model Context Protocol servers directly from the browser or webview.
+
+- `packages/agent/src/mcp.ts` implements the client: JSON-RPC 2.0 over Streamable HTTP (`initialize`, `notifications/initialized`, paginated `tools/list`, `tools/call`) and a fallback to the legacy HTTP + SSE transport when POST is rejected. Tool annotations (`readOnlyHint`, `destructiveHint`) become per-tool flags.
+- `packages/editor/src/state/mcp-store.ts` stores server configs in local storage (`quantz.mcp.v1`), keeps one connection per server, and exposes status, tool toggles, refresh and `callTool`. `lib/mcp-runtime.ts` wraps it in the `AgentMcpBridge` interface.
+- `runAgentTurn` in `packages/agent/src/loop.ts` asks the bridge for tools before each turn. Read-only modes (`Ask`, `Plan`, `Review`) only get tools marked read-only; the other modes get all enabled tools. MCP tools that are not read-only go through the same approval and permission checks as built-in destructive tools. Tool output returns to the model as a normal tool message.
+- MCP tools are named `mcp__<server>__<tool>` and appear in Settings → Tool permissions with their own permission override.
+
 ## Data and storage
 
 | Data | Where it lives |
@@ -132,6 +141,7 @@ The protocol is JSON frames over one WebSocket. `packages/shared/src/protocol.ts
 | Workspace files (worker or desktop) | The machine that runs the worker, or the local disk for the desktop app |
 | Conversations and settings (local) | IndexedDB and local storage in the browser profile or webview |
 | Conversations, settings, vault blob (cloud) | Supabase tables `conversations`, `user_settings`, `vault_items` with row-level security, or the self-hosted API when signed in there |
+| MCP server configs (URL, transport, headers, enabled tools) | Local storage key `quantz.mcp.v1` only; never synced to Quantz Cloud |
 | Provider API keys | Encrypted vault (AES-256-GCM, passphrase-derived key). Desktop can unlock through the OS keychain. |
 | GitHub token, Vercel token | Vault extra when a vault is unlocked; otherwise session memory |
 | Checkpoints | Workspace-scoped storage managed by the editor |

@@ -53,28 +53,28 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region
-      className="flex h-[36px] shrink-0 items-center gap-2 border-b border-line-soft bg-sidebar pl-2.5 pr-1.5"
+      className="flex h-[36px] shrink-0 items-center gap-1.5 border-b border-line-soft bg-sidebar pl-2 pr-1 sm:gap-2 sm:pl-2.5 sm:pr-1.5"
     >
-      <div data-tauri-drag-region className="flex items-center gap-2">
+      <div data-tauri-drag-region className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <QuantzLogo
           className="gap-1.5"
           markClassName="h-[17px] w-[17px]"
           onClick={() => void import('../lib/commands').then((m) => m.runCommand('help.about'))}
         />
-        <span className="mx-1 h-4 w-px bg-line" />
+        <span className="mx-0.5 h-4 w-px bg-line sm:mx-1" />
         <button
           type="button"
           onClick={() => setSidebarView('explorer')}
-          className="flex min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs text-muted transition-colors hover:bg-hover hover:text-ink"
+          className="flex min-w-0 items-center gap-1.5 rounded px-1 py-1 text-xs text-muted transition-colors hover:bg-hover hover:text-ink sm:px-1.5"
           title={`${workspaceKindLabel(workspaceKind)}: ${workspaceName || 'none'}`}
         >
           {wsIcon}
-          <span className="max-w-[180px] truncate text-ink">{workspaceName || 'No workspace'}</span>
-          <span className="hidden text-faint md:inline">{workspaceKindLabel(workspaceKind)}</span>
+          <span className="max-w-[92px] truncate text-ink sm:max-w-[180px]">{workspaceName || 'No workspace'}</span>
+          <span className="hidden text-faint lg:inline">{workspaceKindLabel(workspaceKind)}</span>
         </button>
       </div>
 
-      <div className="flex flex-1 justify-center px-2" data-tauri-drag-region>
+      <div className="hidden min-w-0 flex-1 justify-center px-2 md:flex" data-tauri-drag-region>
         <button
           type="button"
           onClick={() => setCommandPalette({ open: true, mode: 'files' })}
@@ -86,7 +86,10 @@ export function TitleBar() {
         </button>
       </div>
 
-      <div className="flex items-center gap-1" data-tauri-drag-region>
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1" data-tauri-drag-region>
+        <IconButton label="Search files and symbols (Ctrl+P)" size="sm" className="md:hidden" onClick={() => setCommandPalette({ open: true, mode: 'files' })}>
+          <Search size={14} />
+        </IconButton>
         {worker ? (
           <button
             type="button"
@@ -95,7 +98,7 @@ export function TitleBar() {
             title="Connected environment"
           >
             <StatusDot tone="ok" />
-            <span className="max-w-[130px] truncate">{worker.env.name}</span>
+            <span className="hidden max-w-[130px] truncate sm:inline">{worker.env.name}</span>
           </button>
         ) : (
           <Button variant="ghost" size="xs" onClick={() => setConnectDialogOpen(true)} className="gap-1.5">

@@ -1155,7 +1155,8 @@ function Composer() {
 
   const agentItems: MenuItem[] = AGENT_ORDER.map((id) => ({
     id,
-    label: `${AGENT_MODES[id].label} — ${AGENT_MODES[id].description}`,
+    label: AGENT_MODES[id].label,
+    description: AGENT_MODES[id].description,
     checked: agentMode === id,
     icon: AGENT_ICONS[id],
     onSelect: () => useChatStore.getState().setAgentMode(id),
@@ -1425,8 +1426,10 @@ function Composer() {
         </div>
       )}
 
-      <Popover open={menu !== null} onClose={() => setMenu(null)} anchorRef={anchorRef} side="top" align="start" width={menu === 'model' ? 400 : 340}>
-        {menu === 'agent' && <MenuList items={agentItems} onClose={() => setMenu(null)} className={menuPanelClass} />}
+      <Popover open={menu !== null} onClose={() => setMenu(null)} anchorRef={anchorRef} side="top" align="start" width={menu === 'model' ? 400 : menu === 'agent' ? 330 : 340}>
+        {menu === 'agent' && (
+          <MenuList items={agentItems} onClose={() => setMenu(null)} className={cn(menuPanelClass, 'max-h-[min(70vh,460px)] overflow-y-auto')} />
+        )}
         {menu === 'category' && <MenuList items={categoryItems} onClose={() => setMenu(null)} className={menuPanelClass} />}
         {menu === 'mode' && <MenuList items={modeItems} onClose={() => setMenu(null)} className={menuPanelClass} />}
         {menu === 'context' && <MenuList items={contextItems} onClose={() => setMenu(null)} className={menuPanelClass} />}

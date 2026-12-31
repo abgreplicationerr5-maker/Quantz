@@ -18,6 +18,8 @@
     background: rgb(var(--qz-bg));
     color: rgb(var(--qz-text));
     font-family: var(--qz-font-ui, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
   }
   code,
   kbd,
@@ -76,7 +78,7 @@
 .qz-terminal-host {
   height: 100%;
   width: 100%;
-  padding: 6px 8px 4px 10px;
+  padding: 4px 8px 2px 10px;
   background: rgb(var(--qz-editor));
 }
 .qz-terminal-host .xterm {

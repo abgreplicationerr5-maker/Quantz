@@ -85,6 +85,11 @@ jobs:
             bundles: dmg
             artifacts: |
               apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          - platform: macos-intel
+            os: macos-15-intel
+            bundles: dmg
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -185,9 +190,11 @@ jobs:
           exe=(Quantz_*.exe)
           msi=(Quantz_*.msi)
           dmg=(Quantz_*.dmg)
-          printf 'deb=%s\nappimage=%s\nexe=%s\nmsi=%s\ndmg=%s\n' "${deb[*]}" "${appimage[*]}" "${exe[*]}" "${msi[*]}" "${dmg[*]}"
-          if [ "${#deb[@]}" -lt 1 ] || [ "${#appimage[@]}" -lt 1 ] || [ "${#exe[@]}" -lt 1 ] || [ "${#msi[@]}" -lt 1 ] || [ "${#dmg[@]}" -lt 1 ]; then
-            echo "::error::Missing desktop installers (expected .deb, .AppImage, .exe, .msi and .dmg)"
+          dmg_arm=(Quantz_*_aarch64.dmg)
+          dmg_intel=(Quantz_*_x64.dmg)
+          printf 'deb=%s\nappimage=%s\nexe=%s\nmsi=%s\ndmg=%s\ndmg_arm64=%s\ndmg_intel=%s\n' "${deb[*]}" "${appimage[*]}" "${exe[*]}" "${msi[*]}" "${dmg[*]}" "${dmg_arm[*]}" "${dmg_intel[*]}"
+          if [ "${#deb[@]}" -lt 1 ] || [ "${#appimage[@]}" -lt 1 ] || [ "${#exe[@]}" -lt 1 ] || [ "${#msi[@]}" -lt 1 ] || [ "${#dmg_arm[@]}" -lt 1 ] || [ "${#dmg_intel[@]}" -lt 1 ]; then
+            echo "::error::Missing desktop installers (expected .deb, .AppImage, .exe, .msi, an Apple Silicon .dmg and an Intel .dmg)"
             exit 1
           fi
           # Checksums for every release asset (installers and worker binaries).
@@ -211,7 +218,7 @@ jobs:
 
             ## Downloads
 
-            - **Desktop (unsigned builds):** Windows installer (`.exe` / `.msi`), macOS disk image (`.dmg` for Apple Silicon), Linux packages (`.deb` / `.AppImage`). These builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper show a warning on first launch.
+            - **Desktop (unsigned builds):** Windows installer (`.exe` / `.msi`), macOS disk images (`.dmg` for Apple Silicon and Intel), Linux packages (`.deb` / `.AppImage`). These builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper show a warning on first launch.
             - **Worker:** single static binary for Linux, macOS and Windows (`quantz-worker-<os>-<arch>`).
             - **Checksums:** `SHA256SUMS.txt` covers every installer and worker binary. `quantz-worker_SHA256SUMS.txt` covers worker binaries only and is used by the install script.
 

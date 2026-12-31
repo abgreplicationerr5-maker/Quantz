@@ -99,11 +99,12 @@ export function getToolsForMode(mode: AgentMode): string[] {
 
 export function resolvePermission(
   tool: string,
-  opts: { permissions?: PermissionMap; autonomy?: Autonomy } = {},
+  opts: { permissions?: PermissionMap; autonomy?: Autonomy; destructive?: boolean } = {},
 ): 'allow' | 'ask' | 'deny' {
   const explicit = opts.permissions?.[tool] ?? opts.permissions?.['*'];
   if (explicit) return explicit;
-  if (!DESTRUCTIVE_TOOLS.has(tool)) return 'allow';
+  const destructive = opts.destructive ?? DESTRUCTIVE_TOOLS.has(tool);
+  if (!destructive) return 'allow';
   if (tool === 'delete_file') return 'ask';
   const autonomy = opts.autonomy ?? 'ask';
   if (autonomy === 'full-auto') return 'allow';
@@ -388,11 +389,19 @@ export async function runAgentTurn(opts: RunAgentTurnOptions): Promise<RunAgentT
   };
 
   const meta = AGENT_MODES[mode] ?? AGENT_MODES.ask;
+  const mcpBridge = runtime.mcp;
+  // Read-only modes only get read-only MCP tools; edit, agent and debug modes get all of them.
+  const mcpTools = (mcpBridge?.tools() ?? []).filter((tool) => meta.destructive || !mcpBridge?.isDestructive(tool.name));
+  const mcpToolNames = new Set(mcpTools.map((tool) => tool.name));
   const modeTools = new Set(meta.tools);
-  const toolDefs = (opts.tools ?? getToolDefinitions()).filter((d) => modeTools.has(d.name));
-  const systemPrompt = opts.system
+  for (const name of mcpToolNames) modeTools.add(name);
+  const toolDefs = [...(opts.tools ?? getToolDefinitions()).filter((d) => meta.tools.includes(d.name)), ...mcpTools];
+  const basePrompt = opts.system
     ? `${opts.system}\n\n${buildSystemPrompt({ ...opts, mode })}`
     : buildSystemPrompt({ ...opts, mode });
+  const systemPrompt = mcpTools.length
+    ? `${basePrompt}\n\nMCP tools available: ${mcpTools.map((tool) => tool.name).join(', ')}. These come from Model Context Protocol servers the user connected. Call them like any other tool when they help with the task.`
+    : basePrompt;
 
   const finish = async (status: AgentLoopState['status'], extra: { error?: string } = {}): Promise<RunAgentTurnResult> => {
     state.status = status;
@@ -542,10 +551,11 @@ export async function runAgentTurn(opts: RunAgentTurnOptions): Promise<RunAgentT
     // Execute pending tool calls in order.
     for (const call of pending) {
       if (signal?.aborted) return abortTurn();
-      const kind = toolKind(call.name);
-      const title = toolTitle(call);
-      const destructive = DESTRUCTIVE_TOOLS.has(call.name);
+      const isMcp = mcpToolNames.has(call.name);
       const args = safeParseArgs(call.arguments || '{}');
+      const kind = isMcp ? (mcpBridge?.isDestructive(call.name) ? 'command' : 'inspect') : toolKind(call.name);
+      const title = isMcp ? (mcpBridge?.title?.(call.name, args) ?? call.name) : toolTitle(call);
+      const destructive = isMcp ? Boolean(mcpBridge?.isDestructive(call.name)) : DESTRUCTIVE_TOOLS.has(call.name);
       const step: AgentTaskStep = {
         id: uid('step'),
         kind,
@@ -567,7 +577,7 @@ export async function runAgentTurn(opts: RunAgentTurnOptions): Promise<RunAgentT
           error: 'tool_not_allowed',
         };
       } else {
-        const decision = resolvePermission(call.name, { permissions, autonomy });
+        const decision = resolvePermission(call.name, { permissions, autonomy, destructive });
         let permitted = decision === 'allow';
         if (decision === 'deny') {
           result = { ok: false, output: `Error: tool "${call.name}" is disabled by the user's tool permissions.`, error: 'permission_denied' };
@@ -579,7 +589,9 @@ export async function runAgentTurn(opts: RunAgentTurnOptions): Promise<RunAgentT
             args,
             destructive,
             reason: destructive
-              ? `The agent wants to run "${call.name}" which changes your workspace or executes code.`
+              ? isMcp
+                ? `The agent wants to use the MCP tool "${title}", which can act outside your workspace.`
+                : `The agent wants to run "${call.name}" which changes your workspace or executes code.`
               : `The agent wants to run "${call.name}".`,
           };
           state.status = 'waiting_approval';
@@ -632,7 +644,27 @@ export async function runAgentTurn(opts: RunAgentTurnOptions): Promise<RunAgentT
               await emit({ type: 'notice', message: `Could not create a checkpoint: ${(error as Error).message}` });
             }
           }
-          result = await executeTool(call.name, call.arguments, runtime, { maxOutputChars: maxToolOutputChars });
+          if (isMcp) {
+            if (!mcpBridge) {
+              result = { ok: false, output: `Error: MCP tool "${call.name}" is not available.`, error: 'mcp_unavailable' };
+            } else {
+              try {
+                const res = await mcpBridge.call(call.name, call.arguments, signal);
+                result = {
+                  ok: res.ok,
+                  output: res.ok
+                    ? truncate(res.output, maxToolOutputChars ?? 16_000, '\n… [output truncated]')
+                    : res.output || `Error: ${res.error ?? 'The MCP tool failed.'}`,
+                  error: res.error,
+                };
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                result = { ok: false, output: `Error: ${message}`, error: message };
+              }
+            }
+          } else {
+            result = await executeTool(call.name, call.arguments, runtime, { maxOutputChars: maxToolOutputChars });
+          }
         }
       }
 

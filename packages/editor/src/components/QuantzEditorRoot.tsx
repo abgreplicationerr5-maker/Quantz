@@ -73,22 +73,48 @@ function Shell() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [hideActivity, setHideActivity] = useState(false);
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 960);
+  const [viewportHeight, setViewportHeight] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 900));
   const collapsedForNarrow = useRef(false);
+  const drawerState = useRef({ sidebarVisible, rightPanelVisible });
 
   // Below 960px the side panels become overlay drawers so the editor keeps its width.
   useEffect(() => {
-    const onResize = () => setNarrow(window.innerWidth < 960);
+    const onResize = () => {
+      setNarrow(window.innerWidth < 960);
+      setViewportHeight(window.innerHeight);
+    };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
   }, []);
 
+  // On phone and tablet widths the workspace starts without drawers open, so the editor is visible.
   useEffect(() => {
-    if (narrow && !collapsedForNarrow.current) {
+    if (!narrow) {
+      collapsedForNarrow.current = false;
+      return;
+    }
+    if (!collapsedForNarrow.current) {
       collapsedForNarrow.current = true;
       const st = useAppStore.getState();
+      if (st.sidebarVisible) st.toggleSidebar(false);
       if (st.rightPanelVisible) st.toggleRightPanel(false);
     }
   }, [narrow]);
+
+  // On narrow screens only one drawer stays open at a time.
+  useEffect(() => {
+    const prev = drawerState.current;
+    drawerState.current = { sidebarVisible, rightPanelVisible };
+    if (!narrow) return;
+    if (sidebarVisible && !prev.sidebarVisible && rightPanelVisible) useAppStore.getState().toggleRightPanel(false);
+    else if (rightPanelVisible && !prev.rightPanelVisible && sidebarVisible) useAppStore.getState().toggleSidebar(false);
+  }, [narrow, sidebarVisible, rightPanelVisible]);
+
+  const effectiveBottomHeight = narrow ? Math.min(bottomPanelHeight, Math.max(140, Math.round(viewportHeight * 0.42))) : bottomPanelHeight;
 
   // Global keyboard shortcuts (capture phase so Monaco does not swallow Ctrl+P / Ctrl+K / Ctrl+Shift+P).
   useEffect(() => {
@@ -135,7 +161,7 @@ function Shell() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink" data-quantz-root>
+    <div className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-bg text-ink" data-quantz-root>
       <TitleBar />
       <div className="relative flex min-h-0 flex-1">
         <ActivityBar hidden={hideActivity} />
@@ -166,8 +192,10 @@ function Shell() {
           <EditorArea />
           {bottomPanelVisible && (
             <>
-              <div className="qz-resizer h-[3px] w-full shrink-0 cursor-row-resize" onMouseDown={startResize('bottom')} role="separator" aria-orientation="horizontal" aria-label="Resize bottom panel" />
-              <div className="shrink-0 overflow-hidden" style={{ height: bottomPanelHeight }} data-bottom-panel>
+              {!narrow && (
+                <div className="qz-resizer h-[3px] w-full shrink-0 cursor-row-resize" onMouseDown={startResize('bottom')} role="separator" aria-orientation="horizontal" aria-label="Resize bottom panel" />
+              )}
+              <div className="shrink-0 overflow-hidden" style={{ height: effectiveBottomHeight }} data-bottom-panel>
                 <BottomPanel />
               </div>
             </>
@@ -185,7 +213,7 @@ function Shell() {
             <div
               className={
                 narrow
-                  ? 'absolute bottom-0 right-0 top-0 z-40 min-h-0 w-[min(392px,calc(100vw-20px))] overflow-hidden border-l border-line bg-sidebar shadow-menu'
+                  ? 'absolute bottom-0 right-0 top-0 z-40 min-h-0 w-[min(420px,100vw)] max-w-full overflow-hidden border-l border-line bg-sidebar shadow-menu'
                   : 'min-h-0 shrink-0 overflow-hidden border-l border-line-soft bg-sidebar'
               }
               style={narrow ? undefined : { width: rightPanelWidth }}

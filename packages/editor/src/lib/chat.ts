@@ -22,6 +22,7 @@ import type { InferChatParams } from '@quantz/shared';
 import { QZ, activeWorker, requireFs } from './context';
 import { getCredential, refreshModels, loadLocalModel, refreshLocalModels } from './credentials';
 import { createAgentRuntime, runtimePlatform } from './agent-runtime';
+import { ensureMcpReady } from './mcp-runtime';
 import { getEditorSelection } from './selection';
 import { getTerminalBuffer } from './environments';
 import { gitDiff, gitStatus } from './environments';
@@ -801,6 +802,7 @@ export async function sendMessage(opts: SendOptions = {}): Promise<void> {
       finalReasoning = reasoning;
       if (signal.aborted) stopped = true;
     } else {
+      await ensureMcpReady().catch(() => undefined);
       const runtime = createAgentRuntime();
       const rules = await loadProjectRules().catch(() => '');
       const requestApproval = (req: ApprovalRequest) =>

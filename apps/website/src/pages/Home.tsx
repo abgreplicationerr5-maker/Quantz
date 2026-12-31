@@ -41,6 +41,7 @@ const extras: Array<{ title: string; detail: string }> = [
   { title: 'Previews', detail: 'Detects listening ports on the worker and opens them in an in-editor preview at desktop, tablet and phone sizes.' },
   { title: 'Databases', detail: 'Connect a Postgres URL and run SQL on the worker, with a result grid and CSV export.' },
   { title: 'Extensions', detail: 'Search Open VSX, install extensions and themes, enable or disable them, and review requested permissions.' },
+  { title: 'MCP servers', detail: 'Connect Model Context Protocol servers over Streamable HTTP or legacy SSE. Their tools join the agent with per-server, per-tool and per-mode approval controls.' },
   { title: 'Encrypted vault', detail: 'Provider keys and GitHub or Vercel tokens are sealed with AES-256-GCM under your passphrase. The key never leaves your device.' },
   { title: 'Deployments', detail: 'Connect a Vercel token, browse projects and deployments, inspect logs, redeploy and roll back.' },
   { title: 'Git & GitHub', detail: 'Stage, commit, branch, diff, log, clone, push and pull on the worker. GitHub tokens are kept in the vault.' },
