@@ -120,6 +120,9 @@ jobs:
         working-directory: apps/desktop
         env:
           CI: "true"
+          # The editor bundle (Monaco + xterm + editor packages) needs more than the
+          # default Node heap on 8 GB macOS runners.
+          NODE_OPTIONS: --max-old-space-size=5120
         run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
 
       - name: Upload desktop bundles
