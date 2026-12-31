@@ -5,6 +5,8 @@ import {
   AI_HORDE_CLIENT_AGENT,
   AI_HORDE_MIN_MAX_TOKENS,
   AiHordeClient,
+  fitOpenAiMessagesToAllowance,
+  parseAiHordeFreeAllowance,
   parseAiHordeModel,
   parseQueueComment,
 } from '../free/aihorde';
@@ -138,6 +140,80 @@ describe('parseQueueComment', () => {
   });
 });
 
+describe('parseAiHordeFreeAllowance', () => {
+  it('parses the output allowance from the live KudosUpfront 403 message', () => {
+    const message =
+      'Request failed (403 Forbidden): The workers eligible for this request currently serve up to 3987 tokens without kudos held upfront. For more, the client needs to already have the required kudos. This request needs 3804.11 kudos held upfront, the most it can cost.';
+    expect(parseAiHordeFreeAllowance(message)).toEqual({ outputTokens: 3987 });
+  });
+
+  it('parses input and combined allowances with the measured prompt size', () => {
+    const inputOnly =
+      "The workers eligible for this request currently serve prompts of up to 4096 tokens without kudos held upfront. This request's prompt is about 6120 tokens. For more, the client needs to already have the required kudos. This request needs 200 kudos held upfront, the most it can cost.";
+    expect(parseAiHordeFreeAllowance(inputOnly)).toEqual({ inputTokens: 4096, promptTokens: 6120 });
+    const both =
+      "The workers eligible for this request currently serve up to 2048 tokens, from prompts of up to 8192 tokens, without kudos held upfront. This request's prompt is about 9000 tokens. For more, the client needs to already have the required kudos. This request needs 300 kudos held upfront, the most it can cost.";
+    expect(parseAiHordeFreeAllowance(both)).toEqual({ outputTokens: 2048, inputTokens: 8192, promptTokens: 9000 });
+  });
+
+  it('ignores errors that are not about the free allowances', () => {
+    expect(parseAiHordeFreeAllowance('Request failed (400 Bad Request): Invalid max_tokens')).toBeNull();
+    expect(parseAiHordeFreeAllowance('This shared key does not have enough remaining kudos (0) to fulfill this reques (12).')).toBeNull();
+    expect(parseAiHordeFreeAllowance('A request that does not allow slow workers needs the client to already have the required kudos.')).toBeNull();
+  });
+});
+
+describe('fitOpenAiMessagesToAllowance', () => {
+  it('drops older turns and keeps the system prompt and the latest user request', () => {
+    const messages = [
+      { role: 'system', content: 'You are Quantz agent.' },
+      { role: 'user', content: 'old message' },
+      { role: 'assistant', content: 'x'.repeat(15000) },
+      { role: 'user', content: 'Just make a file not plaintext' },
+    ];
+    const fitted = fitOpenAiMessagesToAllowance(messages, undefined, 4096);
+    expect(fitted).not.toBeNull();
+    expect(fitted![0]).toEqual({ role: 'system', content: 'You are Quantz agent.' });
+    expect(fitted![fitted!.length - 1]).toEqual({ role: 'user', content: 'Just make a file not plaintext' });
+    expect(JSON.stringify(fitted)).not.toContain('old message');
+    expect(JSON.stringify(fitted).length).toBeLessThanOrEqual(4096 * 3);
+    expect(messages).toHaveLength(4);
+  });
+
+  it('keeps assistant tool calls and their tool results together', () => {
+    const messages = [
+      { role: 'system', content: 'sys' },
+      { role: 'user', content: 'a'.repeat(3000) },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: 'c1', content: 'result' },
+      { role: 'user', content: 'do it' },
+    ];
+    const fitted = fitOpenAiMessagesToAllowance(messages, undefined, 1000);
+    expect(fitted).not.toBeNull();
+    expect(fitted![0]).toEqual({ role: 'system', content: 'sys' });
+    expect(fitted![fitted!.length - 1]).toEqual({ role: 'user', content: 'do it' });
+    const hasCall = fitted!.some((m) => m.role === 'assistant');
+    const hasResult = fitted!.some((m) => m.role === 'tool');
+    expect(hasCall).toBe(hasResult);
+    expect(JSON.stringify(fitted)).not.toContain('aaa');
+  });
+
+  it('truncates oversized text with a marker', () => {
+    const fitted = fitOpenAiMessagesToAllowance(
+      [
+        { role: 'system', content: 'sys' },
+        { role: 'user', content: 'x'.repeat(20000) },
+      ],
+      undefined,
+      1000,
+    );
+    expect(fitted).not.toBeNull();
+    const text = fitted![fitted!.length - 1]!.content as string;
+    expect(text.length).toBeLessThan(2700);
+    expect(text).toContain('truncated to fit the AI Horde free limit');
+  });
+});
+
 describe('AiHordeClient.listModels', () => {
   it('performs live model discovery anonymously without an Authorization header', async () => {
     const { fetchImpl, calls } = mockFetch(() => jsonResponse(modelsPayload));
@@ -264,6 +340,107 @@ describe('AiHordeClient.streamChat', () => {
     );
     const events = await collect(new AiHordeClient({ fetch: fetchImpl }).streamChat(chatBody() as never));
     expect(events.map((e) => e.type)).toEqual(['text', 'done']);
+  });
+
+  it('retries a 403 KudosUpfront refusal with the output allowance AI Horde reported', async () => {
+    const refusal =
+      'The workers eligible for this request currently serve up to 3987 tokens without kudos held upfront. For more, the client needs to already have the required kudos. This request needs 3804.11 kudos held upfront, the most it can cost.';
+    let call = 0;
+    const { fetchImpl, calls } = mockFetch(() => {
+      call += 1;
+      if (call === 1) return jsonResponse({ error: { message: refusal, type: 'forbidden' } }, 403);
+      return sseResponse(streamLines);
+    });
+    const statuses: FreeRequestStatus[] = [];
+    const events = await collect(
+      new AiHordeClient({ fetch: fetchImpl }).streamChat(
+        { model: 'Qwen/Qwen4-35B-A3B', messages: [{ role: 'user', content: 'Make a file' }], maxTokens: 4096 },
+        { onStatus: (s) => statuses.push(s) },
+      ),
+    );
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[0].body!).max_tokens).toBe(4096);
+    // 90% of the 3987 served tokens leaves room for an allowance that keeps falling on a busy queue.
+    expect(JSON.parse(calls[1].body!).max_tokens).toBe(3588);
+    expect(events[events.length - 1]).toEqual({ type: 'done', finishReason: 'stop' });
+    expect(statuses.some((s) => s.phase === 'queued' && /smaller free request/.test(s.message ?? ''))).toBe(true);
+  });
+
+  it('retries a 403 KudosUpfront refusal for a long prompt with trimmed history', async () => {
+    const refusal =
+      "The workers eligible for this request currently serve prompts of up to 4096 tokens without kudos held upfront. This request's prompt is about 12345 tokens. For more, the client needs to already have the required kudos. This request needs 200 kudos held upfront, the most it can cost.";
+    let call = 0;
+    const { fetchImpl, calls } = mockFetch(() => {
+      call += 1;
+      if (call === 1) return jsonResponse({ error: { message: refusal } }, 403);
+      return sseResponse(streamLines);
+    });
+    const request = {
+      model: 'Qwen/Qwen4-35B-A3B',
+      messages: [
+        { role: 'system', content: 'You are Quantz agent.' },
+        { role: 'user', content: 'old message' },
+        { role: 'assistant', content: 'x'.repeat(15000) },
+        { role: 'user', content: 'Just make a file not plaintext' },
+      ],
+      maxTokens: 128,
+    } as unknown as InferenceRequest;
+    const events = await collect(new AiHordeClient({ fetch: fetchImpl }).streamChat(request));
+    expect(calls).toHaveLength(2);
+    const first = JSON.parse(calls[0].body!);
+    const second = JSON.parse(calls[1].body!);
+    expect(first.messages).toHaveLength(4);
+    expect(second.messages[0]).toEqual({ role: 'system', content: 'You are Quantz agent.' });
+    expect(second.messages[second.messages.length - 1]).toEqual({ role: 'user', content: 'Just make a file not plaintext' });
+    expect(JSON.stringify(second.messages)).not.toContain('old message');
+    expect(second.max_tokens).toBe(128);
+    expect(events).toContainEqual({ type: 'text', delta: '1' });
+  });
+
+  it('lowers max_tokens and trims history when both allowances are exceeded', async () => {
+    const refusal =
+      "The workers eligible for this request currently serve up to 2048 tokens, from prompts of up to 4096 tokens, without kudos held upfront. This request's prompt is about 12345 tokens. For more, the client needs to already have the required kudos. This request needs 300 kudos held upfront, the most it can cost.";
+    let call = 0;
+    const { fetchImpl, calls } = mockFetch(() => {
+      call += 1;
+      if (call === 1) return jsonResponse({ error: { message: refusal } }, 403);
+      return sseResponse(streamLines);
+    });
+    const request = {
+      model: 'Qwen/Qwen4-35B-A3B',
+      messages: [
+        { role: 'system', content: 'You are Quantz agent.' },
+        { role: 'user', content: 'y'.repeat(15000) },
+        { role: 'user', content: 'hi' },
+      ],
+      maxTokens: 4096,
+    } as unknown as InferenceRequest;
+    const events = await collect(new AiHordeClient({ fetch: fetchImpl }).streamChat(request));
+    expect(calls).toHaveLength(2);
+    const second = JSON.parse(calls[1].body!);
+    expect(second.max_tokens).toBe(1843);
+    expect(JSON.stringify(second.messages)).not.toContain('yyyy');
+    expect(second.messages[second.messages.length - 1]).toEqual({ role: 'user', content: 'hi' });
+    expect(events[events.length - 1]).toEqual({ type: 'done', finishReason: 'stop' });
+  });
+
+  it('stops retrying when the reported allowance does not change the request', async () => {
+    const refusal =
+      'The workers eligible for this request currently serve up to 3987 tokens without kudos held upfront. For more, the client needs to already have the required kudos. This request needs 3804.11 kudos held upfront, the most it can cost.';
+    const { fetchImpl, calls } = mockFetch(() => jsonResponse({ error: { message: refusal } }, 403));
+    const events = await collect(
+      new AiHordeClient({ fetch: fetchImpl }).streamChat({
+        model: 'Qwen/Qwen4-35B-A3B',
+        messages: [{ role: 'user', content: 'hi' }],
+        maxTokens: 4096,
+      }),
+    );
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[0].body!).max_tokens).toBe(4096);
+    expect(JSON.parse(calls[1].body!).max_tokens).toBe(3588);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'error', status: 403, retryable: false });
+    expect((events[0] as { message: string }).message).toContain('kudos held upfront');
   });
 
   it('yields the AI Horde error message for a 400 response', async () => {
