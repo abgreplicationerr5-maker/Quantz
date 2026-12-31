@@ -1,0 +1,5 @@
+{
+  "//": "Vercel Node functions in this folder use CommonJS. Quantz deploys these files as standalone serverless functions.",
+  "private": true,
+  "type": "commonjs"
+}
