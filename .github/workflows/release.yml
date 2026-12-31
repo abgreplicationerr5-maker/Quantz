@@ -1,0 +1,221 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  worker:
+    name: Worker ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64, asset: quantz-worker-linux-amd64 }
+          - { goos: linux, goarch: arm64, asset: quantz-worker-linux-arm64 }
+          - { goos: darwin, goarch: amd64, asset: quantz-worker-darwin-amd64 }
+          - { goos: darwin, goarch: arm64, asset: quantz-worker-darwin-arm64 }
+          - { goos: windows, goarch: amd64, asset: quantz-worker-windows-amd64.exe }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/worker/go.mod
+          cache-dependency-path: apps/worker/go.sum
+
+      - name: Build worker binary
+        working-directory: apps/worker
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist/worker"
+          go build -trimpath -ldflags "-s -w -X main.version=${VERSION#v}" -o "$GITHUB_WORKSPACE/dist/worker/${{ matrix.asset }}" ./cmd/quantz-worker
+          ls -lh "$GITHUB_WORKSPACE/dist/worker/${{ matrix.asset }}"
+
+      - name: Smoke test host binary
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: ./dist/worker/quantz-worker-linux-amd64 version
+
+      - name: Upload worker binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/worker/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop:
+    name: Desktop (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-22.04
+            bundles: deb,appimage
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          - platform: windows
+            os: windows-latest
+            bundles: nsis,msi
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+              apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+          - platform: macos
+            os: macos-latest
+            bundles: dmg
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies for Tauri 2
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl wget file libssl-dev libxdo-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Unsigned builds: tauri.conf.json has createUpdaterArtifacts=false, so no signing key is
+      # required. The Tauri CLI runs beforeBuildCommand ("npm run build") to produce ../dist.
+      - name: Build desktop bundles
+        working-directory: apps/desktop
+        env:
+          CI: "true"
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
+
+      - name: Upload desktop bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub release
+    needs: [worker, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: '*'
+          merge-multiple: true
+
+      - name: Verify files and generate worker checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -la
+          for f in \
+            quantz-worker-linux-amd64 \
+            quantz-worker-linux-arm64 \
+            quantz-worker-darwin-amd64 \
+            quantz-worker-darwin-arm64 \
+            quantz-worker-windows-amd64.exe; do
+            test -f "$f" || { echo "::error::Missing worker binary $f"; exit 1; }
+            chmod 0755 "$f" 2>/dev/null || true
+          done
+          sha256sum \
+            quantz-worker-linux-amd64 \
+            quantz-worker-linux-arm64 \
+            quantz-worker-darwin-amd64 \
+            quantz-worker-darwin-arm64 \
+            quantz-worker-windows-amd64.exe > quantz-worker_SHA256SUMS.txt
+          cat quantz-worker_SHA256SUMS.txt
+          shopt -s nullglob
+          deb=(Quantz_*.deb)
+          appimage=(Quantz_*.AppImage)
+          exe=(Quantz_*.exe)
+          msi=(Quantz_*.msi)
+          dmg=(Quantz_*.dmg)
+          printf 'deb=%s\nappimage=%s\nexe=%s\nmsi=%s\ndmg=%s\n' "${deb[*]}" "${appimage[*]}" "${exe[*]}" "${msi[*]}" "${dmg[*]}"
+          if [ "${#deb[@]}" -lt 1 ] || [ "${#appimage[@]}" -lt 1 ] || [ "${#exe[@]}" -lt 1 ] || [ "${#msi[@]}" -lt 1 ] || [ "${#dmg[@]}" -lt 1 ]; then
+            echo "::error::Missing desktop installers (expected .deb, .AppImage, .exe, .msi and .dmg)"
+            exit 1
+          fi
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Quantz ${{ github.ref_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          body: |
+            Quantz ${{ github.ref_name }} — desktop builds and worker binaries.
+
+            ## Downloads
+
+            - **Desktop (unsigned builds):** Windows installer (`.exe` / `.msi`), macOS disk image (`.dmg`), Linux packages (`.deb` / `.AppImage`). These builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper show a warning on first launch.
+            - **Worker:** single static binary for Linux, macOS and Windows (`quantz-worker-<os>-<arch>`). Checksums are in `quantz-worker_SHA256SUMS.txt`.
+
+            ## Install the worker
+
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/abgreplicationerr5-maker/Quantz/main/scripts/install-worker.sh | bash
+            ```
+
+            Then start a local worker with `quantz-worker serve --workspace /path/to/project`, or redeem a pairing code from a self-hosted Quantz server with `quantz-worker enroll` and `quantz-worker connect`.
+
+            - Source: https://github.com/abgreplicationerr5-maker/Quantz
+          files: |
+            dist/quantz-worker-linux-amd64
+            dist/quantz-worker-linux-arm64
+            dist/quantz-worker-darwin-amd64
+            dist/quantz-worker-darwin-arm64
+            dist/quantz-worker-windows-amd64.exe
+            dist/quantz-worker_SHA256SUMS.txt
+            dist/Quantz_*.deb
+            dist/Quantz_*.AppImage
+            dist/Quantz_*.exe
+            dist/Quantz_*.msi
+            dist/Quantz_*.dmg
